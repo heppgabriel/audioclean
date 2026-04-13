@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AudioClean — Remover Respiros de Áudio</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app">
+        <header>
+            <h1>AudioClean</h1>
+            <p class="subtitle">Remova silêncios e respiros do seu áudio para CapCut</p>
+        </header>
+
+        <main>
+            <!-- Upload Section -->
+            <section id="upload-section" class="section">
+                <div id="drop-zone" class="drop-zone">
+                    <div class="drop-zone-content">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="17 8 12 3 7 8"/>
+                            <line x1="12" y1="3" x2="12" y2="15"/>
+                        </svg>
+                        <p>Arraste seu áudio aqui ou <span class="link">clique para selecionar</span></p>
+                        <p class="hint">MP3, WAV, OGG, M4A — até 500MB</p>
+                    </div>
+                    <input type="file" id="file-input" accept="audio/*" hidden>
+                </div>
+            </section>
+
+            <!-- Processing Section -->
+            <section id="editor-section" class="section hidden">
+                <div class="file-info">
+                    <span id="file-name" class="file-name"></span>
+                    <button id="btn-remove-file" class="btn-icon" title="Remover arquivo">✕</button>
+                </div>
+
+                <!-- Waveform Original -->
+                <div class="waveform-container">
+                    <canvas id="waveform-original" class="waveform-canvas"></canvas>
+                    <div id="waveform-regions" class="waveform-regions"></div>
+                    <div id="playhead-original" class="playhead"></div>
+                    <div class="waveform-label">Original</div>
+                </div>
+
+                <!-- Waveform Processado -->
+                <div class="waveform-container hidden" id="processed-waveform-container">
+                    <canvas id="waveform-processed" class="waveform-canvas"></canvas>
+                    <div id="playhead-processed" class="playhead"></div>
+                    <div class="waveform-label processed-label">Processado</div>
+                </div>
+
+                <!-- Controls -->
+                <div class="controls">
+                    <div class="control-group">
+                        <label for="threshold">Sensibilidade (Threshold)</label>
+                        <div class="range-row">
+                            <input type="range" id="threshold" min="0.005" max="0.15" step="0.001" value="0.03">
+                            <span id="threshold-value" class="range-value">0.030</span>
+                        </div>
+                        <p class="control-hint">Menor = detecta mais silêncios · Maior = só remove silêncios fortes</p>
+                    </div>
+
+                    <div class="control-group">
+                        <label for="min-silence">Duração mínima do silêncio (ms)</label>
+                        <div class="range-row">
+                            <input type="range" id="min-silence" min="50" max="1000" step="10" value="200">
+                            <span id="min-silence-value" class="range-value">200ms</span>
+                        </div>
+                        <p class="control-hint">Trechos silenciosos menores que isso serão mantidos</p>
+                    </div>
+
+                    <div class="control-group">
+                        <label for="padding">Margem de proteção (ms)</label>
+                        <div class="range-row">
+                            <input type="range" id="padding" min="0" max="200" step="5" value="50">
+                            <span id="padding-value" class="range-value">50ms</span>
+                        </div>
+                        <p class="control-hint">Mantém um pouco antes/depois do corte para soar natural</p>
+                    </div>
+
+                    <div class="control-group">
+                        <label for="mode">Modo de remoção</label>
+                        <select id="mode">
+                            <option value="remove">Remover completamente</option>
+                            <option value="shorten">Encurtar silêncios (manter 100ms)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="actions">
+                    <button id="btn-detect" class="btn btn-secondary">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                        </svg>
+                        Detectar Silêncios
+                    </button>
+                    <button id="btn-process" class="btn btn-primary" disabled>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                        Processar Áudio
+                    </button>
+                </div>
+
+                <!-- Stats -->
+                <div id="stats" class="stats hidden">
+                    <div class="stat">
+                        <span class="stat-value" id="stat-silences">0</span>
+                        <span class="stat-label">Silêncios detectados</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-value" id="stat-removed">0s</span>
+                        <span class="stat-label">Tempo removido</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-value" id="stat-original">0s</span>
+                        <span class="stat-label">Duração original</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-value" id="stat-final">0s</span>
+                        <span class="stat-label">Duração final</span>
+                    </div>
+                </div>
+
+                <!-- Preview List of Silences -->
+                <div id="silence-list-section" class="silence-list-section hidden">
+                    <h3>Trechos detectados (clique para ouvir)</h3>
+                    <div id="silence-list" class="silence-list"></div>
+                </div>
+
+                <!-- Playback -->
+                <div id="playback" class="playback hidden">
+                    <div class="playback-row">
+                        <button id="btn-play-original" class="btn btn-small">▶ Ouvir Original</button>
+                        <button id="btn-stop" class="btn btn-small btn-stop">■ Parar</button>
+                    </div>
+                    <div class="playback-row">
+                        <button id="btn-play-processed" class="btn btn-small btn-accent">▶ Ouvir Processado</button>
+                    </div>
+                </div>
+
+                <!-- Download -->
+                <div id="download-section" class="download hidden">
+                    <button id="btn-download" class="btn btn-download">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                        Baixar Áudio Limpo (WAV)
+                    </button>
+                    <p class="download-hint">Importe o arquivo no CapCut</p>
+                </div>
+            </section>
+
+            <!-- Loading overlay -->
+            <div id="loading" class="loading hidden">
+                <div class="spinner"></div>
+                <p id="loading-text">Processando...</p>
+            </div>
+        </main>
+
+        <footer>
+            <p>AudioClean — 100% gratuito, roda no seu navegador. Nenhum áudio é enviado para servidores.</p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
